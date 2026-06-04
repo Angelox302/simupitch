@@ -1,0 +1,417 @@
+<!-- Visual Analysis Integration Example -->
+<!-- Incorporar en: views/practices/create.php o views/recorder.php -->
+
+<div class="visual-analysis-container">
+    <!-- Video Preview with MediaPipe Overlay -->
+    <div class="video-analysis-section">
+        <div class="video-container position-relative">
+            <video id="videoInput" class="video-feed"></video>
+            <canvas id="canvasOutput" class="canvas-overlay"></canvas>
+            
+            <!-- Real-time Metrics Display -->
+            <div class="metrics-overlay">
+                <div class="metric-item gaze-metric">
+                    <span class="metric-label">👁️ Contacto Visual</span>
+                    <span class="metric-value" id="eyeContactValue">--</span>
+                    <span class="metric-unit">%</span>
+                </div>
+                
+                <div class="metric-item posture-metric">
+                    <span class="metric-label">📍 Postura</span>
+                    <span class="metric-value" id="postureValue">--</span>
+                    <span class="metric-unit">°</span>
+                </div>
+                
+                <div class="metric-item gesture-metric">
+                    <span class="metric-label">✋ Gestos</span>
+                    <span class="metric-value" id="gestureValue">0</span>
+                    <span class="metric-unit">detectados</span>
+                </div>
+                
+                <div class="metric-item head-metric">
+                    <span class="metric-label">🎯 Estabilidad</span>
+                    <span class="metric-value" id="headStabilityValue">--</span>
+                    <span class="metric-unit">%</span>
+                </div>
+            </div>
+
+            <!-- Recording Timer -->
+            <div class="recording-timer" id="recordingTimer">
+                <span id="timerDisplay">00:00</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Control Panel -->
+    <div class="control-panel mt-4">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <button id="startBtn" class="btn btn-primary btn-lg w-100">
+                    <i class="bi bi-play-circle me-2"></i>Iniciar Grabación
+                </button>
+            </div>
+            <div class="col-md-6">
+                <button id="stopBtn" class="btn btn-danger btn-lg w-100" disabled>
+                    <i class="bi bi-stop-circle me-2"></i>Detener
+                </button>
+            </div>
+        </div>
+
+        <div class="alert alert-info mt-3">
+            <i class="bi bi-info-circle me-2"></i>
+            <strong>Tips para mejor análisis visual:</strong>
+            <ul class="mb-0 mt-2">
+                <li>Asegúrate de tener buena iluminación</li>
+                <li>Mantén tu cara visible en el centro de la pantalla</li>
+                <li>La cámara debe estar a la altura de los ojos</li>
+                <li>Usa gestos naturales para enfatizar tus puntos</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- CSS Styles for Visual Analysis -->
+<style>
+    .visual-analysis-container {
+        background: #f8f9fa;
+        border-radius: 12px;
+        padding: 20px;
+        margin-top: 20px;
+    }
+
+    .video-container {
+        position: relative;
+        background: #000;
+        border-radius: 8px;
+        overflow: hidden;
+        aspect-ratio: 16 / 9;
+        max-width: 100%;
+    }
+
+    #videoInput {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    #canvasOutput {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    .metrics-overlay {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        background: rgba(0, 0, 0, 0.7);
+        padding: 15px;
+        border-radius: 8px;
+        color: white;
+        font-size: 12px;
+        font-weight: 500;
+        z-index: 10;
+        min-width: 200px;
+    }
+
+    .metric-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .metric-label {
+        font-size: 11px;
+        opacity: 0.8;
+    }
+
+    .metric-value {
+        font-size: 18px;
+        font-weight: bold;
+        color: #4CAF50;
+    }
+
+    .metric-unit {
+        font-size: 10px;
+        opacity: 0.7;
+    }
+
+    .metric-item.gaze-metric .metric-value {
+        color: #2196F3;
+    }
+
+    .metric-item.posture-metric .metric-value {
+        color: #FF9800;
+    }
+
+    .metric-item.gesture-metric .metric-value {
+        color: #9C27B0;
+    }
+
+    .metric-item.head-metric .metric-value {
+        color: #F44336;
+    }
+
+    .recording-timer {
+        position: absolute;
+        bottom: 15px;
+        left: 15px;
+        background: rgba(244, 67, 54, 0.9);
+        color: white;
+        padding: 8px 16px;
+        border-radius: 4px;
+        font-weight: bold;
+        font-size: 18px;
+        font-family: 'Courier New', monospace;
+        z-index: 10;
+    }
+
+    @media (max-width: 768px) {
+        .metrics-overlay {
+            grid-template-columns: 1fr;
+            gap: 8px;
+            padding: 12px;
+            font-size: 11px;
+        }
+
+        .metric-value {
+            font-size: 16px;
+        }
+    }
+</style>
+
+<!-- JavaScript Integration -->
+<script>
+    // Load MediaPipe libraries
+    const scripts = [
+        'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js',
+        'https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js',
+        'https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js',
+        'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js',
+        '/assets/js/gaze-detector.js',
+        '/assets/js/posture-analyzer.js',
+        '/assets/js/gesture-detector.js',
+        '/assets/js/visual-analyzer.js'
+    ];
+
+    Promise.all(scripts.map(src => {
+        return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = src;
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+    })).then(() => {
+        initializeVisualAnalysis();
+    }).catch(err => {
+        console.error('Error loading MediaPipe:', err);
+        alert('Error al cargar MediaPipe. Revisa tu conexión a internet.');
+    });
+
+    let visualAnalyzer;
+    let mediaRecorder;
+    let recordingStartTime;
+
+    function initializeVisualAnalysis() {
+        console.log('Initializing Visual Analysis...');
+
+        visualAnalyzer = new VisualAnalyzer({
+            videoElement: document.getElementById('videoInput'),
+            canvasElement: document.getElementById('canvasOutput'),
+            recordingId: getRecordingId(),
+            onFrame: updateMetricsDisplay
+        });
+
+        // Button event listeners
+        document.getElementById('startBtn').addEventListener('click', startAnalysis);
+        document.getElementById('stopBtn').addEventListener('click', stopAnalysis);
+    }
+
+    async function startAnalysis() {
+        console.log('Starting visual analysis...');
+        
+        try {
+            // Initialize MediaPipe
+            await visualAnalyzer.initialize();
+            await visualAnalyzer.start();
+
+            recordingStartTime = Date.now();
+            startTimer();
+
+            // Update UI
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+
+            // Start voice recording (if applicable)
+            startVoiceRecording();
+        } catch (error) {
+            console.error('Error starting analysis:', error);
+            alert('Error al iniciar análisis visual: ' + error.message);
+        }
+    }
+
+    function stopAnalysis() {
+        console.log('Stopping visual analysis...');
+
+        // Stop analysis
+        const visualData = visualAnalyzer.stop();
+        stopTimer();
+
+        // Stop voice recording
+        stopVoiceRecording();
+
+        // Update UI
+        document.getElementById('startBtn').disabled = false;
+        document.getElementById('stopBtn').disabled = true;
+
+        // Process and send data
+        submitVisualAnalysis(visualData);
+    }
+
+    function updateMetricsDisplay(metrics) {
+        // Update real-time metric displays
+        if (metrics && metrics.eye_contact_percentage !== undefined) {
+            document.getElementById('eyeContactValue').textContent = 
+                Math.round(metrics.eye_contact_percentage);
+        }
+
+        if (metrics && metrics.spine_angle !== undefined) {
+            document.getElementById('postureValue').textContent = 
+                Math.round(metrics.spine_angle);
+        }
+
+        if (metrics && metrics.gesture_count !== undefined) {
+            document.getElementById('gestureValue').textContent = metrics.gesture_count;
+        }
+
+        if (metrics && metrics.head_stability_score !== undefined) {
+            document.getElementById('headStabilityValue').textContent = 
+                Math.round(metrics.head_stability_score * 100);
+        }
+    }
+
+    function startTimer() {
+        const timerDisplay = document.getElementById('timerDisplay');
+        const interval = setInterval(() => {
+            const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+            const minutes = Math.floor(elapsed / 60);
+            const seconds = elapsed % 60;
+            timerDisplay.textContent = 
+                String(minutes).padStart(2, '0') + ':' + 
+                String(seconds).padStart(2, '0');
+        }, 1000);
+        
+        timerDisplay.dataset.intervalId = interval;
+    }
+
+    function stopTimer() {
+        const timerDisplay = document.getElementById('timerDisplay');
+        if (timerDisplay.dataset.intervalId) {
+            clearInterval(parseInt(timerDisplay.dataset.intervalId));
+        }
+    }
+
+    async function submitVisualAnalysis(visualData) {
+        const analysisId = getAnalysisId();
+
+        if (!visualData || !analysisId) {
+            console.error('Falta data o analysisId');
+            return;
+        }
+
+        try {
+            const response = await fetch(
+                `/api/v1/analyses/${analysisId}/visual-metrics`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify(visualData)
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+
+            const result = await response.json();
+            console.log('Visual metrics submitted:', result);
+
+            // Show results
+            showVisualResults(result);
+
+            // Redirect to results page
+            setTimeout(() => {
+                window.location.href = `/analyses/${analysisId}`;
+            }, 2000);
+        } catch (error) {
+            console.error('Error submitting visual analysis:', error);
+            alert('Error al enviar análisis visual: ' + error.message);
+        }
+    }
+
+    function showVisualResults(results) {
+        const container = document.querySelector('.visual-analysis-container');
+        
+        const resultsHTML = `
+            <div class="alert alert-success">
+                <h4>✅ Análisis Visual Completado</h4>
+                <div class="row mt-3">
+                    <div class="col-md-3">
+                        <strong>Contacto Visual:</strong> ${Math.round(results.gaze_score)}/100
+                    </div>
+                    <div class="col-md-3">
+                        <strong>Postura:</strong> ${Math.round(results.posture_score)}/100
+                    </div>
+                    <div class="col-md-3">
+                        <strong>Gestos:</strong> ${Math.round(results.gesture_score)}/100
+                    </div>
+                    <div class="col-md-3">
+                        <strong>Score General:</strong> ${Math.round(results.overall_visual_score)}/100
+                    </div>
+                </div>
+            </div>
+        `;
+
+        container.insertAdjacentHTML('afterend', resultsHTML);
+    }
+
+    // Helper functions
+    function getAnalysisId() {
+        return document.querySelector('[data-analysis-id]')?.dataset.analysisId;
+    }
+
+    function getRecordingId() {
+        return document.querySelector('[data-recording-id]')?.dataset.recordingId;
+    }
+
+    function getCsrfToken() {
+        return document.querySelector('[name="csrf_token"]')?.value || 
+               document.querySelector('meta[name="csrf-token"]')?.content;
+    }
+
+    function startVoiceRecording() {
+        // Placeholder: implementation depends on your audio recording setup
+        console.log('Voice recording would start here');
+    }
+
+    function stopVoiceRecording() {
+        // Placeholder: implementation depends on your audio recording setup
+        console.log('Voice recording would stop here');
+    }
+
+    // Error handling
+    window.addEventListener('error', (e) => {
+        console.error('Unhandled error:', e.error);
+    });
+</script>
